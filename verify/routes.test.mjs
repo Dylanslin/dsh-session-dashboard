@@ -13,7 +13,8 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const dataRoot = process.env.DSH_HOME || path.join(process.env.HOME || '', '.dsh');
 
 const engine = new DashboardEngine({ dataRoot, cacheDir: path.join(ROOT, 'data'), version: 'verify' });
-const handler = createDashboardRouter(engine, { trust: () => 0 });
+const handler = createDashboardRouter(engine);
+const OWNER_PEER = { id: 'verify-owner', principal: { kind: 'owner' } };
 
 function mockReq(method, url) {
   return { method, url };
@@ -34,10 +35,10 @@ function mockRes() {
   };
 }
 
-async function call(method, url) {
+async function call(method, url, peer = OWNER_PEER) {
   const req = mockReq(method, url);
   const res = mockRes();
-  await handler(req, res);
+  await handler(req, res, peer);
   let json = null;
   try {
     json = JSON.parse(res.body);
@@ -77,11 +78,11 @@ assert.equal(post.status, 405);
 const empty = await call('GET', '/session-dashboard-api/session/');
 assert.equal(empty.status, 400);
 
-// 准入守卫：前缀路由不经过 DSH 的 Host/Origin 准入，必须由守卫拦下
-async function callWith(h, method, url) {
+// 准入守卫：DSH 0.3 由 webServer auth:'required' 准入并传入 Peer，handler 只接受 owner
+async function callWith(h, method, url, peer = OWNER_PEER) {
   const req = mockReq(method, url);
   const res = mockRes();
-  await h(req, res);
+  await h(req, res, peer);
   let json = null;
   try {
     json = JSON.parse(res.body);
@@ -91,48 +92,18 @@ async function callWith(h, method, url) {
   return { status: res.status, json };
 }
 
-const denied = await callWith(
-  createDashboardRouter(engine, { trust: () => 403 }),
-  'GET',
-  '/session-dashboard-api/overview'
-);
-assert.equal(denied.status, 403, '准入拒绝时应 403');
-assert.equal(denied.json.ok, false);
-
-const unauthenticated = await callWith(
-  createDashboardRouter(engine, { trust: () => 401 }),
-  'GET',
-  '/session-dashboard-api/overview'
-);
-assert.equal(unauthenticated.status, 401, '守卫给出的状态码应原样透传');
-
-const thrown = await callWith(
-  createDashboardRouter(engine, {
-    trust: () => {
-      throw new Error('boom');
-    },
-  }),
-  'GET',
-  '/session-dashboard-api/health'
-);
-assert.equal(thrown.status, 403, '守卫抛错应按失败关闭');
-
-const noGuard = await callWith(
-  createDashboardRouter(engine, {}),
-  'GET',
-  '/session-dashboard-api/health'
-);
-assert.equal(noGuard.status, 403, '没配守卫也必须拒绝（失败关闭）');
-
-// Lean-verified 回归：route-guard 对 NaN / 空串 / 非法状态码失败关闭
-for (const bad of [Number.NaN, '', false, 'forbidden', 999, -1]) {
-  const res = await callWith(
-    createDashboardRouter(engine, { trust: () => bad }),
-    'GET',
-    '/session-dashboard-api/health'
-  );
-  assert.equal(res.status, 403, `非法守卫返回值 ${String(bad)} 必须失败关闭为 403`);
+const routing = createDashboardRouter(engine);
+for (const [label, peer] of [
+  ['缺失 Peer', null],
+  ['非 owner Peer', { id: 'guest', principal: { kind: 'guest' } }],
+  ['畸形 Peer', { id: 'bad' }],
+]) {
+  const res = await callWith(routing, 'GET', '/session-dashboard-api/overview', peer);
+  assert.equal(res.status, 403, `${label}必须失败关闭为 403`);
+  assert.equal(res.json.ok, false);
 }
+const owner = await callWith(routing, 'GET', '/session-dashboard-api/health', OWNER_PEER);
+assert.equal(owner.status, 200, 'owner Peer 必须放行');
 
 // Lean-verified 回归：/overview 未传 range、空串或负数时回退默认 30 天（不再因 Number(null)===0 误查全量）
 const seenRanges = [];
@@ -145,7 +116,6 @@ const spyRouter = createDashboardRouter(
     },
     detail: async () => ({ ok: false, status: 404 }),
   },
-  { trust: () => 0 }
 );
 for (const path of [
   '/session-dashboard-api/overview',
