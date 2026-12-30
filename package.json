@@ -60,16 +60,17 @@
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": [
-        "@deepseek-ai/dsh-client-ui-conversation"
-      ]
+      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
     }
   },
   "scripts": {
     "build": "node build.mjs",
     "test": "node verify/engine.test.mjs && node verify/routes.test.mjs && node verify/client.test.mjs",
     "lint": "biome check .",
-    "lint:changed": "biome check --changed",
+    "lint:changed": "biome check --changed --no-errors-on-unmatched",
     "lint:fix": "biome check --write ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "1.9.4"
   }
 }

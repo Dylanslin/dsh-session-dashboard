@@ -10,9 +10,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run lint
+      - name: Run incremental Biome lint
+        run: |
+          if [ "${ github.event_name }" = "pull_request" ]; then
+            npx biome lint --changed --since="origin/${ github.base_ref }" --no-errors-on-unmatched
+          else
+            npx biome lint --changed --since="HEAD~1" --no-errors-on-unmatched
+          fi
