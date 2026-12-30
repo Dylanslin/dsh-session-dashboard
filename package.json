@@ -67,6 +67,9 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "test": "node verify/engine.test.mjs && node verify/routes.test.mjs && node verify/client.test.mjs"
+    "test": "node verify/engine.test.mjs && node verify/routes.test.mjs && node verify/client.test.mjs",
+    "lint": "biome check .",
+    "lint:changed": "biome check --changed",
+    "lint:fix": "biome check --write ."
   }
 }
