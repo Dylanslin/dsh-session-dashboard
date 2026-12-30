@@ -19,8 +19,8 @@ jobs:
       - run: npm ci
       - name: Run incremental Biome lint
         run: |
-          if [ "${ github.event_name }" = "pull_request" ]; then
-            npx biome lint --changed --since="origin/${ github.base_ref }" --no-errors-on-unmatched
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            npx biome lint --changed --since="origin/${{ github.base_ref }}" --no-errors-on-unmatched
           else
             npx biome lint --changed --since="HEAD~1" --no-errors-on-unmatched
           fi
